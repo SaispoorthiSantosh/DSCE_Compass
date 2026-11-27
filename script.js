@@ -150,10 +150,37 @@ const MAP_POSITIONS = {
 };
 /* GPS coordinates of campus locations */
 const GPS_NODE_COORDINATES = {
-  // Add actual coordinates collected at DSCE.
-  // Example:
-  // entrance1: { latitude: 12.xxxxxx, longitude: 77.xxxxxx },
-  // mechanical: { latitude: 12.xxxxxx, longitude: 77.xxxxxx }
+  ground: { latitude: 12.9075578, longitude: 77.5667217 },
+  cseaiml: { latitude: 12.9074523, longitude: 77.5660790 },
+  electronics: { latitude: 12.9105159, longitude: 77.5653401 },
+  canteen: { latitude: 12.9083694, longitude: 77.5662542 },
+  halladmission: { latitude: 12.9083707, longitude: 77.5662866 },
+  heritage: { latitude: 12.9088870, longitude: 77.5665639 },
+  pcsagar: { latitude: 12.9090623, longitude: 77.5666897 },
+  library: { latitude: 12.9094416, longitude: 77.5668577 },
+  businessschool: { latitude: 12.9074306, longitude: 77.5657872 },
+  cdsagar: { latitude: 12.9076966, longitude: 77.5675843 },
+  eee: { latitude: 12.9083128, longitude: 77.5676453 },
+  parking1: { latitude: 12.9092614, longitude: 77.5675695 },
+  entrance1: { latitude: 12.9082268, longitude: 77.5661143 },
+  garden: { latitude: 12.9070788, longitude: 77.5671523 },
+  mechanical: { latitude: 12.9086241, longitude: 77.5681254 },
+  girlshostel: { latitude: 12.9074845, longitude: 77.5660968 },
+  dayanandasagarschool: { latitude: 12.9074051, longitude: 77.5656919 },
+  shavige: { latitude: 12.9084967, longitude: 77.5667783 },
+  businessblock: { latitude: 12.9069942, longitude: 77.5664327 },
+  architecture: { latitude: 12.9068589, longitude: 77.5663323 },
+  boyshostel: { latitude: 12.9073380, longitude: 77.5674517 },
+  automobile: { latitude: 12.9090398, longitude: 77.5682322 },
+  hemachandra: { latitude: 12.9087386, longitude: 77.5680984 },
+  nelsonmandela: { latitude: 12.9082157, longitude: 77.5656698 },
+  computerdesign: { latitude: 12.9083526, longitude: 77.5657032 },
+  centreofexcellence: { latitude: 12.9083476, longitude: 77.5655984 },
+  amphitheatre: { latitude: 12.9079223, longitude: 77.5660721 },
+  cse: { latitude: 12.9080534, longitude: 77.5660955 },
+  dental: { latitude: 12.9086668, longitude: 77.5661077 },
+  conveno: { latitude: 12.9086742, longitude: 77.5661842 },
+  entrance2: { latitude: 12.9094242, longitude: 77.5664805 }
 };
 
 const NODE_MATCH_RADIUS_METERS = 60;
@@ -347,6 +374,111 @@ function svgElement(tag,attrs={}){
  return el;
 }
 
+
+/* Convert live GPS coordinates to approximate campus-map coordinates */
+
+function getGpsMapPosition(latitude, longitude) {
+  const nearbyPoints = [];
+
+  for (const [id, gps] of Object.entries(GPS_NODE_COORDINATES)) {
+    const mapPosition = MAP_POSITIONS[id];
+
+    if (!mapPosition) continue;
+
+    const distance = gpsDistanceMeters(
+      latitude,
+      longitude,
+      gps.latitude,
+      gps.longitude
+    );
+
+    nearbyPoints.push({
+      x: mapPosition[0],
+      y: mapPosition[1],
+      distance: distance
+    });
+  }
+
+  if (nearbyPoints.length === 0) return null;
+
+  nearbyPoints.sort((a, b) => a.distance - b.distance);
+  // Show the marker only near a known campus GPS location.
+if (nearbyPoints[0].distance > NODE_MATCH_RADIUS_METERS) {
+  return null;
+}
+
+  // Use the four closest known GPS locations.
+  const nearest = nearbyPoints.slice(0, 4);
+
+  // If exactly at a known location, use its map position.
+  if (nearest[0].distance < 1) {
+    return { x: nearest[0].x, y: nearest[0].y };
+  }
+
+  let totalWeight = 0;
+  let x = 0;
+  let y = 0;
+
+  nearest.forEach(point => {
+    const weight = 1 / (point.distance * point.distance);
+
+    x += point.x * weight;
+    y += point.y * weight;
+    totalWeight += weight;
+  });
+
+  return {
+    x: x / totalWeight,
+    y: y / totalWeight
+  };
+}
+
+/* Draw the live user marker */
+
+function drawUserLocationMarker() {
+  if (!userCoordinates || userCoordinates.accuracy > 50) return;
+
+  const position = getGpsMapPosition(
+    userCoordinates.latitude,
+    userCoordinates.longitude
+  );
+
+  if (!position) return;
+
+  const marker = svgElement("g", {
+    id: "userLocationMarker",
+    class: "user-location-marker"
+  });
+
+  marker.appendChild(svgElement("circle", {
+    cx: position.x,
+    cy: position.y,
+    r: 22,
+    class: "user-location-pulse"
+  }));
+
+  marker.appendChild(svgElement("circle", {
+    cx: position.x,
+    cy: position.y,
+    r: 9,
+    class: "user-location-dot"
+  }));
+
+  marker.appendChild(svgElement("circle", {
+    cx: position.x,
+    cy: position.y,
+    r: 3,
+    fill: "white"
+  }));
+
+  const title = svgElement("title");
+  title.textContent = "Your current GPS location (approximate)";
+  marker.appendChild(title);
+
+  document.getElementById("mapNodes").appendChild(marker);
+}
+
+
 /* Draw campus map and selected route */
 function drawCampusMap(route=[]){
  const nodes=document.getElementById("mapNodes");
@@ -434,8 +566,12 @@ function drawCampusMap(route=[]){
   group.appendChild(title);
 
   nodes.appendChild(group);
- });
+});
+
+// Draw the live GPS location above the campus buildings.
+drawUserLocationMarker();
 }
+
 
 /* Destination image */
 function showImage(place){
@@ -607,6 +743,8 @@ function speakRoute(){
 function resetApp(){
  sourceSelect.value="";
  destinationSelect.value="";
+ sourceWasManuallySelected = false;
+ gpsHasSetInitialSource = false;
 
  resultEl.classList.add("hidden");
  currentRoute=null;
@@ -665,19 +803,33 @@ function gpsDistanceMeters(lat1, lon1, lat2, lon2) {
 
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+
+/* CONTINUOUS GPS TRACKING */
+
+let gpsWatchId = null;
+let sourceWasManuallySelected = false;
+let gpsHasSetInitialSource = false;
+
 function getCurrentLocation() {
 
   if (!navigator.geolocation) {
-    setStatus(
-      "Geolocation is not supported by this browser.",
-      true
-    );
+    setStatus("Geolocation is not supported by this browser.", true);
     return;
   }
 
-  setStatus("Requesting your current location...");
+  
+  // Avoid starting multiple GPS watches
+if (gpsWatchId !== null) {
+  setStatus("Live GPS tracking is already active.");
+  return;
+}
 
-  navigator.geolocation.getCurrentPosition(
+sourceWasManuallySelected = false;
+gpsHasSetInitialSource = false;
+
+  setStatus("Starting live GPS tracking...");
+
+  gpsWatchId = navigator.geolocation.watchPosition(
 
     function(position) {
 
@@ -691,34 +843,40 @@ function getCurrentLocation() {
         accuracy: accuracy
       };
 
-      setStatus(
-        `Location received! Latitude: ${latitude.toFixed(6)}, ` +
-        `Longitude: ${longitude.toFixed(6)}. ` +
-        `Accuracy: approximately ${Math.round(accuracy)} metres.`
+      console.log("Live GPS update:", userCoordinates);
+      drawCampusMap(currentRoute ? currentRoute.path : []);
+
+      // Do not identify a building using an unreliable GPS reading
+      if (accuracy > 50) {
+        setStatus(
+          `Live location updating. GPS accuracy is approximately ${Math.round(accuracy)} metres. Building detection is waiting for a more accurate reading.`
+        );
+        return;
+      }
+
+      const nearestPlace = getNearestCampusPlace(
+        latitude,
+        longitude
       );
 
-      console.log("Current location:", userCoordinates);
-      const nearestPlace = getNearestCampusPlace(
-  latitude,
-  longitude
-);
+     if (nearestPlace) {
 
-if (nearestPlace) {
-  sourceSelect.value = nearestPlace.id;
-
-  const buildingInfo = nearestPlace.building
-    ? ` (${nearestPlace.building})`
-    : "";
+  // Automatically fill the starting point only once.
+  // Do not overwrite a manually selected starting point.
+  if (!sourceWasManuallySelected && !gpsHasSetInitialSource) {
+    sourceSelect.value = nearestPlace.id;
+    gpsHasSetInitialSource = true;
+  }
 
   setStatus(
-    `Starting point detected: ${nearestPlace.name}${buildingInfo}`
+    `GPS detected: ${nearestPlace.name}. Accuracy: approximately ${Math.round(accuracy)} metres.`
   );
 } else {
-  setStatus(
-    "GPS received, but no nearby campus building could be identified. Please select your starting point manually.",
-    true
-  );
-}
+        setStatus(
+          `Live GPS is active, but no known campus building is within ${NODE_MATCH_RADIUS_METERS} metres. You can select your starting point manually.`
+        );
+      }
+
     },
 
     function(error) {
@@ -726,11 +884,11 @@ if (nearestPlace) {
       let message = "Unable to retrieve your location.";
 
       if (error.code === 1) {
-        message = "Location permission was denied. Please allow location access.";
+        message = "Location permission denied. Please allow location access.";
       } else if (error.code === 2) {
-        message = "Your current location is unavailable. Check your GPS.";
+        message = "Location unavailable. Check your device location settings.";
       } else if (error.code === 3) {
-        message = "Location request timed out. Please try again.";
+        message = "GPS request timed out. Please try again.";
       }
 
       setStatus(message, true);
@@ -744,6 +902,18 @@ if (nearestPlace) {
 
   );
 }
+
+// Stop continuous GPS tracking when needed
+function stopLocationTracking() {
+
+  if (gpsWatchId !== null) {
+    navigator.geolocation.clearWatch(gpsWatchId);
+    gpsWatchId = null;
+    setStatus("Live GPS tracking stopped.");
+  }
+
+}
+
 /* COLLECT REAL GPS COORDINATES AT CAMPUS */
 
 window.captureCampusGpsCoordinate = function(placeId) {
@@ -899,6 +1069,13 @@ copyGpsBtn.addEventListener("click", async function() {
   }
 });
 
+/* MANUAL STARTING POINT SELECTION */
+
+sourceSelect.addEventListener("change", function() {
+  if (sourceSelect.value !== "") {
+    sourceWasManuallySelected = true;
+  }
+});
 
 /* Button events */
 document.getElementById("findBtn")
