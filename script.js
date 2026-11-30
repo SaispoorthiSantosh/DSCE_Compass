@@ -65,12 +65,13 @@ const EDGES = [
  ["dayanandasagarcollege","architecture",.02,30],
  ["businessblock","architecture",.01,10],
  ["businessblock","dayanandasagarschool",.01,10],
+ ["dental", "centreofexcellence", .02, 20],
 
  ["entrance1","mechanical",.15,120],
  ["entrance1","automobile",.10,60],
  ["entrance1","hemachandra",.12,60],
  ["entrance1","boyshostel",.30,180],
- ["entrance1","dayanandasagarcollege",.30,180],
+ 
  ["entrance1","eee",.19,150],
  ["entrance1","airobotics",.19,150],
  ["entrance1","chemical",.23,180],
@@ -195,7 +196,10 @@ const PREFERRED_FROM_FIRST_ENTRANCE = {
  eee:["entrance1","parking1","mechanical","eee"],
  cdsagar:["entrance1","parking1","mechanical","eee","chemical","cdsagar"],
  ground:["entrance1","parking1","mechanical","eee","chemical","cdsagar","ground"],
+ garden:["entrance1","parking1","mechanical","eee","chemical","cdsagar","ground","garden"],
  businessblock:["entrance1","parking1","mechanical","eee","chemical","cdsagar","ground","businessblock"],
+ girlshostel:["entrance1","parking1","mechanical","eee","chemical","cdsagar","ground","businessblock","girlshostel"],
+ dayanandasagarcollege:["entrance1","parking1","mechanical","eee","chemical","cdsagar","ground","dayanandasagarcollege"],
  businessschool:["entrance1","parking1","mechanical","eee","chemical","cdsagar","ground","businessblock","businessschool"],
  dayanandasagarschool:["entrance1","parking1","mechanical","eee","chemical","cdsagar","ground","businessblock","dayanandasagarschool"],
  boyshostel:["entrance1","parking1","mechanical","eee","chemical","cdsagar","boyshostel"],
@@ -207,6 +211,7 @@ const PREFERRED_FROM_FIRST_ENTRANCE = {
  conveno:["entrance1","library","pcsagar","heritage","halladmission","conveno"],
  dental:["entrance1","library","pcsagar","heritage","halladmission","conveno","dental"],
  computerdesign:["entrance1","library","pcsagar","heritage","halladmission","conveno","dental","computerdesign"],
+ centreofexcellence:["entrance1","library","pcsagar","heritage","halladmission","conveno","dental","centreofexcellence"],
  nelsonmandela:["entrance1","library","pcsagar","heritage","halladmission","conveno","dental","computerdesign","nelsonmandela"],
  amphitheatre:["entrance1","library","pcsagar","heritage","halladmission","conveno","dental","computerdesign","nelsonmandela","amphitheatre"],
  cse:["entrance1","library","pcsagar","heritage","halladmission","conveno","dental","cse"],
@@ -435,6 +440,7 @@ if (nearbyPoints[0].distance > NODE_MATCH_RADIUS_METERS) {
 
 /* Draw the live user marker */
 
+
 function drawUserLocationMarker() {
   if (!userCoordinates || userCoordinates.accuracy > 50) return;
 
@@ -447,28 +453,17 @@ function drawUserLocationMarker() {
 
   const marker = svgElement("g", {
     id: "userLocationMarker",
-    class: "user-location-marker"
+    class: "user-location-marker",
+    transform: `translate(${position.x}, ${position.y}) rotate(${userCoordinates.heading || 0})`
   });
 
-  marker.appendChild(svgElement("circle", {
-    cx: position.x,
-    cy: position.y,
-    r: 22,
-    class: "user-location-pulse"
-  }));
-
-  marker.appendChild(svgElement("circle", {
-    cx: position.x,
-    cy: position.y,
-    r: 9,
-    class: "user-location-dot"
-  }));
-
-  marker.appendChild(svgElement("circle", {
-    cx: position.x,
-    cy: position.y,
-    r: 3,
-    fill: "white"
+  // Solid blue navigation arrow
+  marker.appendChild(svgElement("path", {
+    d: "M 0,-18 L 12,14 L 0,8 L -12,14 Z",
+    fill: "#1976d2",
+    stroke: "#ffffff",
+    "stroke-width": 2,
+    "stroke-linejoin": "round"
   }));
 
   const title = svgElement("title");
@@ -477,6 +472,7 @@ function drawUserLocationMarker() {
 
   document.getElementById("mapNodes").appendChild(marker);
 }
+
 
 
 /* Draw campus map and selected route */
@@ -840,7 +836,8 @@ gpsHasSetInitialSource = false;
       userCoordinates = {
         latitude: latitude,
         longitude: longitude,
-        accuracy: accuracy
+        accuracy: accuracy,
+        heading: position.coords.heading
       };
 
       console.log("Live GPS update:", userCoordinates);
@@ -914,160 +911,6 @@ function stopLocationTracking() {
 
 }
 
-/* COLLECT REAL GPS COORDINATES AT CAMPUS */
-
-window.captureCampusGpsCoordinate = function(placeId) {
-  const place = placeById.get(placeId);
-
-  if (!place) {
-    console.error("Invalid campus location ID:", placeId);
-    return;
-  }
-
-  setStatus(`Getting GPS coordinates for ${place.name}...`);
-
-  navigator.geolocation.getCurrentPosition(
-    function(position) {
-      const latitude = position.coords.latitude;
-      const longitude = position.coords.longitude;
-      const accuracy = Math.round(position.coords.accuracy);
-
-      console.log(
-        `${placeId}: { latitude: ${latitude.toFixed(7)}, longitude: ${longitude.toFixed(7)} },`
-      );
-
-      setStatus(
-        `Coordinates captured for ${place.name}. Accuracy: approximately ${accuracy} metres.`
-      );
-    },
-    function(error) {
-      setStatus("Unable to capture GPS coordinates. Please try again.", true);
-    },
-    {
-      enableHighAccuracy: true,
-      timeout: 20000,
-      maximumAge: 0
-    }
-  );
-};
-
-/* TEMPORARY GPS COLLECTION PANEL */
-
-const gpsPlaceSelect = document.getElementById("gpsPlaceSelect");
-const captureGpsBtn = document.getElementById("captureGpsBtn");
-const copyGpsBtn = document.getElementById("copyGpsBtn");
-
-const gpsLatitude = document.getElementById("gpsLatitude");
-const gpsLongitude = document.getElementById("gpsLongitude");
-const gpsAccuracy = document.getElementById("gpsAccuracy");
-const gpsCollectorStatus = document.getElementById("gpsCollectorStatus");
-
-const GPS_STORAGE_KEY = "dsce_collected_gps_coordinates";
-
-let capturedGpsCoordinates = {};
-
-try {
-  capturedGpsCoordinates =
-    JSON.parse(localStorage.getItem(GPS_STORAGE_KEY)) || {};
-} catch (error) {
-  capturedGpsCoordinates = {};
-}
-
-// Populate dropdown using existing building data.
-placeById.forEach(function(place, id) {
-  const option = document.createElement("option");
-  option.value = id;
-  option.textContent = place.name;
-  gpsPlaceSelect.appendChild(option);
-});
-
-// Capture selected building coordinates.
-captureGpsBtn.addEventListener("click", function() {
-  const placeId = gpsPlaceSelect.value;
-  const place = placeById.get(placeId);
-
-  if (!place) {
-    gpsCollectorStatus.textContent = "Please select a building.";
-    return;
-  }
-
-  if (!navigator.geolocation) {
-    gpsCollectorStatus.textContent =
-      "GPS is not supported by this browser.";
-    return;
-  }
-
-  gpsCollectorStatus.textContent =
-    "Getting GPS coordinates. Please wait...";
-
-  navigator.geolocation.getCurrentPosition(
-    function(position) {
-      const latitude = position.coords.latitude;
-      const longitude = position.coords.longitude;
-      const accuracy = position.coords.accuracy;
-
-      capturedGpsCoordinates[placeId] = {
-        latitude: latitude,
-        longitude: longitude,
-        accuracy: accuracy
-      };
-
-      localStorage.setItem(
-        GPS_STORAGE_KEY,
-        JSON.stringify(capturedGpsCoordinates)
-      );
-
-      gpsLatitude.textContent = latitude.toFixed(7);
-      gpsLongitude.textContent = longitude.toFixed(7);
-      gpsAccuracy.textContent =
-        "Approximately " + Math.round(accuracy) + " metres";
-
-      gpsCollectorStatus.textContent =
-        "Coordinates saved for " + place.name + ".";
-    },
-
-    function(error) {
-      gpsCollectorStatus.textContent =
-        "GPS error: " + error.message;
-    },
-
-    {
-      enableHighAccuracy: true,
-      timeout: 20000,
-      maximumAge: 0
-    }
-  );
-});
-
-// Copy all collected coordinates.
-copyGpsBtn.addEventListener("click", async function() {
-  const entries = Object.entries(capturedGpsCoordinates);
-
-  if (entries.length === 0) {
-    gpsCollectorStatus.textContent =
-      "No coordinates have been collected yet.";
-    return;
-  }
-
-  const output = entries.map(function(entry) {
-    const id = entry[0];
-    const data = entry[1];
-
-    return `${id}: {
-  latitude: ${data.latitude.toFixed(7)},
-  longitude: ${data.longitude.toFixed(7)}
-}, // Accuracy: ${Math.round(data.accuracy)} metres`;
-  }).join("\n\n");
-
-  try {
-    await navigator.clipboard.writeText(output);
-    gpsCollectorStatus.textContent =
-      "All collected coordinates copied!";
-  } catch (error) {
-    gpsCollectorStatus.textContent =
-      "Copy failed. Please try again.";
-  }
-});
 
 /* MANUAL STARTING POINT SELECTION */
 
