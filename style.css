@@ -413,16 +413,7 @@ button {
 }
 
 .image-fallback {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 190px;
-  margin-bottom: 18px;
-  border-radius: 12px;
-  background: #edf2f7;
-  color: var(--muted);
-  font-size: 13px;
-  text-align: center;
+  display: none !important;
 }
 
 .place-description {
